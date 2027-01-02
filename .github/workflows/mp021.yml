@@ -1,4 +1,4 @@
-name: VS010 and CMLYQ706X experimental U-Boot
+name: CMLYQ706X U-Boot (run manually on main to publish)
 on:
   push:
     branches: [main, sync-flyfish-041-mp021, cmlyq706x-mp021-identity]
@@ -73,9 +73,33 @@ jobs:
           test -s "$name.mbn"
           test -s "$name-ram.uimg"
           sha256sum *.mbn *.uimg > SHA256SUMS
-          echo "Experimental MP02.1 only. RAM trial first. XL destroys plugins. Restore partitions and their data separately." > README.txt
+          echo "CMLYQ706X MP02.1 only (machid 0x8040000). RAM trial first. XL destroys plugins. Restore partitions and their data separately." > README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}-experimental
+          name: ${{ matrix.name }}-mp021
           path: ${{ runner.temp }}/out/dist/
           retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipq5018_aifeixun_cmlyq706x-mp021
+          path: dist
+      - name: Verify and publish CMLYQ706X
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          tag="CMLYQ706X-MP02.1-${GITHUB_SHA:0:7}"
+          zip "$tag.zip" *.mbn *.uimg SHA256SUMS README.txt
+          gh release create "$tag" "$tag.zip" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$tag" \
+            --notes "爱飞迅 CMLYQ706X 正式版，仅适用于 MP02.1（machid 0x8040000）。建议先用 RAM 镜像试启动。XL 布局会清除插件分区。"
